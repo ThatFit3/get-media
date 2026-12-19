@@ -1,14 +1,26 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub fn count_words(text: &str) -> usize {
+    text.split_whitespace().count()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+#[wasm_bindgen]
+pub fn count_sentences(text: &str) -> usize {
+    if text.trim().is_empty(){
+        return 0;
     }
+    text.chars()
+        .filter(|&c| c == '.' || c == '!' || c == '?')
+        .count()
+
+}
+
+#[wasm_bindgen]
+pub fn count_chars(text: &str) -> usize {
+    text.chars().count()
+}
+#[wasm_bindgen]
+pub fn byte_len(text: &str) -> usize {
+    text.len()
 }
