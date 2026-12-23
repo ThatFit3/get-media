@@ -1,5 +1,17 @@
 (async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+
+    const tabUrl = tab.url;
+    const ytBtn = document.createElement('button')
+
+    ytBtn.textContent = "use to ytdlp"
+    ytBtn.onclick = () => {
+        chrome.runtime.sendMessage({ type: 'ytdl', url: tabUrl, tabId: tab.id })
+        ytBtn.textContent = "Loading...."
+        ytBtn.disabled = true
+    }
+    document.body.prepend(ytBtn)
+
     const items = await chrome.runtime.sendMessage({ type: 'list', tabId: tab.id })
     const list = document.getElementById('list')
     if (!items.length) return

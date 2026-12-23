@@ -1,11 +1,8 @@
-use std::path;
-
-use js_sys::Function;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::HtmlElement;
 use web_sys::HtmlMediaElement;
+
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,3 +136,4 @@ pub fn start_watching(on_media: js_sys::Function) -> Result<(), JsValue> {
     handler.forget();
     Ok(())
 }
+

@@ -40,6 +40,17 @@ chrome.runtime.onMessage.addListener((msg,sender,reply) => {
         return true
     }else if (msg.type === "download"){
         chrome.downloads.download({ url: msg.item.url, filename: msg.item.filename })
+    }else if (msg.type === "ytdl") {
+        chrome.action.setBadgeText({ tabId: msg.tabId, text: "..." })
+        browser.runtime
+            .sendNativeMessage("get_media_host", { type: "download", url: msg.url })
+            .then((res) => {
+                console.log("ytdl result:", res)
+                chrome.action.setBadgeText({ tabId: msg.tabId, text: res.ok ? "ok": "nay" })
+            }).catch((e) => {
+                console.error("native host error", e)
+                chrome.action.setBadgeText({ tabId: msg.tabId, text: "panic" })
+            })
     }
 })
 
