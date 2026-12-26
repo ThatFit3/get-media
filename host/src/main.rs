@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use yt_dlp::Downloader;
 use yt_dlp::client::deps::Libraries;
-use yt_dlp::client::streams::pipeline::download;
 
 #[derive(Deserialize)]
 struct Request {
@@ -40,6 +39,16 @@ fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
 }
 
+fn log(msg:&str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(home().join("get_media_log")){
+            let _ = writeln!(f, "{msg}");
+        }
+}
+
 fn sanitize(name: &str) -> String {
     name.chars()
         .map(|c| if "/\\:*?\"<>|".contains(c) {'_'} else {c})
@@ -47,6 +56,7 @@ fn sanitize(name: &str) -> String {
 }
 
 async fn yt_downloader(url: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    log("yt downloader build");
     let base = home().join(".local/share/get_media");
     let libraries = Libraries::new(base.join("libs/yt-dlp"), base.join("libs/ffmpeg"));
 
@@ -62,15 +72,8 @@ async fn yt_downloader(url: &str) -> Result<PathBuf, Box<dyn std::error::Error>>
 }
 
 fn main(){
-    fn log(msg:&str) {
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(home().join("get_media_log")){
-                let _ = writeln!(f, "{msg}");
-            }
-    }
+    std::panic::set_hook(Box::new(|info| log(&format!("PANIC: {info}"))));
+    log("started");
 
     let rt = tokio::runtime::Runtime::new().unwrap();
 
@@ -78,11 +81,13 @@ fn main(){
         let resp = match serde_json::from_slice::<Request>(&raw) {
             Ok(req) if req.kind == "download" => match rt.block_on(yt_downloader(&req.url)) {
                 Ok(p) => Response { ok: true, path: Some(p.display().to_string()), error: None},
-                Err(e) => Response { ok: false, path: None, error: Some(e.to_string()) }
+                Err(e) => Response { ok: false, path: None, error: Some(format!("{e:?}")) }
             },
             _ => Response { ok: false, path: None, error: Some("bad request".into()) }
         };
 
         write_message(&resp);
     }
+
+    log("stdin out");
 }
