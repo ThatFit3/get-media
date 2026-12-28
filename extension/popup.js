@@ -2,15 +2,33 @@
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
 
     const tabUrl = tab.url;
-    const ytBtn = document.createElement('button')
+    const ytBtn = document.getElementById('ytbtn')
+    const ytForm = document.getElementById('ytform')
+    const ytCancelBtn = document.getElementById('ytcancel')
 
-    ytBtn.textContent = "use to ytdlp"
     ytBtn.onclick = () => {
-        chrome.runtime.sendMessage({ type: 'ytdl', url: tabUrl, tabId: tab.id })
-        ytBtn.textContent = "Loading...."
+        ytForm.style.display = "block"
+        ytBtn.textContent = "Choose your format"
         ytBtn.disabled = true
     }
-    document.body.prepend(ytBtn)
+    
+    ytCancelBtn.onclick = () => {
+        ytForm.style.display = "none"
+        ytBtn.textContent = "Youtube vid?"
+        ytBtn.disabled = false
+    }
+    
+    ytForm.addEventListener('submit', (e) =>{
+        e.preventDefault()
+        
+        const format = ytForm.elements['ytdl-format'].value
+        console.log(tabUrl)
+        if(format === 'video'){
+            chrome.runtime.sendMessage({ type: 'ytdl-video', url: tabUrl, tabId: tab.id })
+        }else if (format === 'audio'){
+            chrome.runtime.sendMessage({ type: 'ytdl-audio', url: tabUrl, tabId: tab.id })
+        }
+    })
 
     const items = await chrome.runtime.sendMessage({ type: 'list', tabId: tab.id })
     const list = document.getElementById('list')

@@ -1,11 +1,27 @@
 <!DOCTYPE html>
-<!-- <html lang="en">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-</head> -->
-<body style="width: 360px; font: 13px system-ui; margin: 8px;">
+    <title>Get media</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body style="width: 360px; font: 13px system-ui; margin: 8px; padding: 5px;">
+    <button id="ytbtn">Youtube vid?</button>
+    <form class="width-full" id="ytform">
+        <div id="ytoption" class="width-full">
+            <div>
+                <input type="radio" name="ytdl-format" value="video" checked>
+                <label for="audio">MP4</label>
+                <input type="radio" name="ytdl-format" value="audio">
+                <label for="audio">MP3</label>
+            </div>
+            <div>
+                <input type="submit" value="Download">
+                <button id="ytcancel" type="button"> X </button>
+            </div>
+        </div>
+    </form>
     <div id="list">Nothing detected yet</div>
     <script src="popup.js"></script>
 </body>
