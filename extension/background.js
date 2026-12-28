@@ -1,21 +1,86 @@
 import init, {classify_response} from "./pkg/get_media.js"
 const ready = init();
 
-async function addItem(tabId, item) {
-    if (tabId < 0) return
-    const key = `tab:${tabId}`
-    const store = await chrome.storage.session.get(key)
-    const items = store[key] ?? []
-    if (items.some(i => i.url === item.url)) return
-    items.push(item)
-    console.log("SAVED" , item.filename, "total", items.length)
-    await chrome.storage.session.set({ [key]: items })
-    chrome.action.setBadgeText({ tabId, text: String(items.length) })
+let queue = Promise.resolve()
+
+function enqueue(task) {
+    queue = queue.then(task).catch(console.error)
+    return queue
 }
+
+function setBadge (tabId, count) {
+    chrome.action.setBadgeText({ tabId, text: count? String(count) : "" })
+}
+
+function addItem(tabId, item) {
+    if (tabId < 0) return
+
+    return enqueue(async () => {
+        const key = `tab${tabId}`
+        const items = (await chrome.storage.session.get(key))[key] ?? []
+        if (items.some(i => i.url === item.url)) return
+        items.push(item)
+        console.log("SAVED", item.filemname, "total", items.length)
+        await chrome.storage.session.set({[key]: items})
+        setBadge(tabId, items.length)
+    })
+}
+
+function clearTab(tabId) {
+    return enqueue(async () => {
+        await chrome.storage.session.remove(`tab:${tabId}`)
+        setBadge(tabId, 0)
+    })
+}
+
+function youtubeUrl (raw) {
+    try {
+        const u = new URL(raw)
+        let id = null
+        if (u.hostname === "youtu.be"){
+            id = u.pathname.slice(1)
+        }else if (["www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com"].includes(u.hostname)){
+            if (u.pathname === "/watch") id = u.searchParams.get("v")
+            else if(u.pathname.startsWith("/shorts/")) id = u.pathname.split("/")[2]
+        }
+
+        return id ? `https://www.youtube.com/watch?v=${id}` : null
+    } catch (error) {
+        return null
+    }
+}
+
+function syncYoutube(tabId, tab) {
+    return enqueue(async () => {
+        const key = `tab:${tabId}`
+        const store = await chrome.storage.session.get(key)
+        const old = store[key] ?? []
+        const url = youtubeUrl(tab.url)
+
+        const items = old.filter(i => i.kind !== "youtube")
+
+        if (url) {
+            const title = (tab.title ?? "Video").replace(/ - Youtube$/, "")
+            items.push({ kind: "youtube", url, filename: title })
+        }
+        if (!url && items.length == old.length) return
+
+        await chrome.storage.session.set({ [key]: items })
+        setBadge(tabId, items.length)
+    })
+}
+
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+    if (change.status === "loading" && change.url) clearTab(tabId)
+    if (change.url || change.title || change.status === "complete") {
+        syncYoutube(tabId , tab)
+    }
+})
 
 chrome.webRequest.onHeadersReceived.addListener(
     async (d) => {
         await ready
+        if (new URL(d.url).hostname.endsWith(".googlevideo.com")) return
         console.log("at least we got here")
         const h = (name) => 
             d.responseHeaders?.find(x => x.name.toLowerCase() === name)?.value ?? ""
