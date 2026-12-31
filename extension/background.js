@@ -61,7 +61,7 @@ function syncYoutube(tabId, tab) {
 
         if (url) {
             const title = (tab.title ?? "Video").replace(/ - Youtube$/, "")
-            items.push({ kind: "youtube", url, filename: title })
+            items.push({ kind: "youtube", url, filename: title, downloadable: true })
         }
         if (!url && items.length == old.length) return
 
@@ -69,6 +69,72 @@ function syncYoutube(tabId, tab) {
         setBadge(tabId, items.length)
     })
 }
+
+const activeDownloads = new Set()
+
+function ytdl(type, url, tabId){
+    if (activeDownloads.has(url)) return
+    activeDownloads.add(url)
+
+    const format = type === "download-mp4" ? "mp4" : "mp3"
+    const key = `dl:${url}`
+    const save = (state) => {
+        enqueue(() => chrome.storage.session.set({ [key]: {format, ...state} }))
+    }
+    const badge = (text) => {
+        chrome.action.setBadgeText({ tabId, text }).catch(() => {})
+    }
+
+    let finished = false
+    const finish = (ok, error) => {
+        if(finished) return
+        finished = true
+        activeDownloads.delete(url)
+        save({ status: ok ? "ok" : "error", error })
+        badge(ok? "ok" : "nay")
+    }
+
+    save({status: "downloading"})
+    badge("...")
+
+    try {
+        const port = chrome.runtime.connectNative("get_media_host")
+        port.onMessage.addListener((res) => {
+            if (typeof res.progress === "number"){
+                save({status: "downloading", progress: res.progress})
+                return
+            }
+            console.log("ytdl res:", res)
+            if(typeof res.ok !== "boolean") return
+            finish(res.ok, res.error)
+            port.disconnect()
+        })
+        port.onDisconnect.addListener(() => {
+            const error = port.error?.message ?? chrome.runtime.lastError?.message
+            finish( false, error ?? "Native host closes early" )
+        })
+        port.postMessage({ type, url })
+    } catch (e) {
+        console.error("native host error")
+        finish(false, e.message)
+    }
+}
+
+async function listItems(tabId) {
+    const all = await chrome.storage.session.get(null)
+    const items = [...(all[`tab:${tabId}`] ?? [])]
+    for (const [key, list] of Object.entries(all)) {
+        if (!key.startsWith("tab:")) continue
+        for (const item of list){
+            if (item.kind === "youtube" && !items.some(i => i.url === item.url)) items.push(item)
+        }
+    }
+    return items
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+    enqueue(() => chrome.storage.session.remove(`tab:${tabId}`))
+})
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (change.status === "loading" && change.url) clearTab(tabId)
@@ -100,40 +166,13 @@ chrome.runtime.onMessage.addListener((msg,sender,reply) => {
     if (msg.type === "media" && sender.tab) {
         addItem(sender.tab.id, msg.item)
     }else if (msg.type === 'list'){
-        const key = `tab:${msg.tabId}`
-        chrome.storage.session.get(key).then(s => reply(s[key] ?? []))
+        listItems(msg.tabId).then(reply)
         return true
     }else if (msg.type === "download"){
         chrome.downloads.download({ url: msg.item.url, filename: msg.item.filename })
     }else if (msg.type === "ytdl-video") {  // yt video download (mp4)
-        chrome.action.setBadgeText({ tabId: msg.tabId, text: "..." })
-        browser.runtime
-            .sendNativeMessage("get_media_host", { type: "download-mp4", url: msg.url })
-            .then((res) => {
-                console.log("ytdl result:", res)
-                chrome.action.setBadgeText({ tabId: msg.tabId, text: res.ok ? "ok (mp4)": "nay (mp3)" })
-            }).catch((e) => {
-                console.error("native host error", e)
-                chrome.action.setBadgeText({ tabId: msg.tabId, text: "panic" })
-            })
+        ytdl("download-mp4", msg.url, msg.tabId)
     }else if (msg.type === "ytdl-audio") { // yt audio download (mp3)
-        chrome.action.setBadgeText({ tabId: msg.tabId, text: "..." })
-        browser.runtime
-            .sendNativeMessage("get_media_host", { type: "download-mp3", url: msg.url })
-            .then((res) => {
-                console.log("ytdl result:", res)
-                chrome.action.setBadgeText({ tabId: msg.tabId, text: res.ok ? "ok (mp3)": "nay (mp3)" })
-            }).catch((e) => {
-                console.error("native host error", e)
-                chrome.action.setBadgeText({ tabId: msg.tabId, text: "panic" })
-            })
-    }
-})
-
-// chrome.webNavigation?.onCommitted?.addListener(() => {})
-chrome.tabs.onUpdated.addListener((tabId, info) => {
-    if (info.status === 'loading' && info.url){
-        chrome.storage.session.remove(`tab${tabId}`)
-        chrome.action.setBadgeText({ tabId, text: '' })
+        ytdl("download-mp3", msg.url, msg.tabId)
     }
 })

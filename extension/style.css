@@ -14,27 +14,19 @@ button:disabled{
     color: #F8F9FA;
 }
 
-#ytbtn {
-    margin-bottom: 5px;
+.width-full{
+    width: 100%; 
 }
 
-#ytoption {
-    display: flex;
+.ytform{
+    display: none;
     color: #F8F9FA;
     justify-content: space-between;
     margin-bottom: 5px;
     align-content: center;
 }
 
-.width-full{
-    width: 100%;
-}
-
-#ytform{
-    display: none;
-}
-
-#ytcancel {
+.ytcancel {
     color: #F8F9FA;
     background-color: transparent;
     border: none;
